@@ -170,8 +170,9 @@ func (e *EnumType) GetBytes(i int) []byte {
 }
 
 type ArrayType[T validTypes] struct {
-	x      Vec[T]
-	ArrLen int
+	x        Vec[T]
+	ArrLen   int
+	validity []uint64
 }
 
 func (a *ArrayType[T]) serialize(dst []byte, format string) []byte {
@@ -192,8 +193,9 @@ func (a *ArrayType[T]) Data() []T {
 	return a.x.Data
 }
 
+// Validity is the array vector's row NULL mask (nil when every row is valid).
 func (a *ArrayType[T]) Validity() []uint64 {
-	return a.x.Validity
+	return a.validity
 }
 
 func (m *MapType) serialize(dst []byte, format string) []byte {
@@ -248,6 +250,7 @@ func (a *ArrayType[T]) load(vector C.duckdb_vector, numValues int) error {
 	}
 	childVector := C.duckdb_array_vector_get_child(vector)
 	__vec(&a.x, numValues*a.ArrLen, childVector, false)
+	a.validity = validity(vector, numValues)
 	return nil
 }
 
