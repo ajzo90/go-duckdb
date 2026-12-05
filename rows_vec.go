@@ -336,6 +336,27 @@ func (l *ListType[T]) GetRow(row int) []T {
 	return l.elements[entry.offset : entry.offset+entry.length]
 }
 
+// ConstantRow returns the row every valid row shares, with ok false when rows differ or none is valid.
+// A constant list argument arrives flattened with every entry pointing at the same elements, so
+// comparing entries detects it without looking at the elements.
+func (l *ListType[T]) ConstantRow() (row []T, ok bool) {
+	first := -1
+	for i, e := range l.list {
+		if len(l.validity) > 0 && !BitGet(l.validity, i) {
+			continue
+		}
+		if first < 0 {
+			first = i
+		} else if e != l.list[first] {
+			return nil, false
+		}
+	}
+	if first < 0 {
+		return nil, false
+	}
+	return l.GetRow(first), true
+}
+
 func (ch *UDFDataChunk) Uint16(colIdx int) ([]uint16, error) {
 	return GetVector[uint16](ch, colIdx)
 }
