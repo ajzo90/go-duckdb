@@ -336,25 +336,44 @@ func (l *ListType[T]) GetRow(row int) []T {
 	return l.elements[entry.offset : entry.offset+entry.length]
 }
 
-// ConstantRow returns the row every valid row shares, with ok false when rows differ or none is valid.
-// A constant list argument arrives flattened with every entry pointing at the same elements, so
-// comparing entries detects it without looking at the elements.
-func (l *ListType[T]) ConstantRow() (row []T, ok bool) {
-	first := -1
-	for i, e := range l.list {
-		if len(l.validity) > 0 && !BitGet(l.validity, i) {
-			continue
-		}
-		if first < 0 {
-			first = i
-		} else if e != l.list[first] {
-			return nil, false
+// Contiguous returns how many rows from row on share row's list entry (the same elements), stopping
+// at a NULL row. A constant list argument arrives flattened with every entry equal, so it is one run.
+func (l *ListType[T]) Contiguous(row int) int {
+	e, end := l.list[row], NextBit(l.validity, row+1, len(l.list), false)
+	for i, x := range l.list[row+1 : end] {
+		if x != e {
+			return i + 1
 		}
 	}
-	if first < 0 {
-		return nil, false
+	return end - row
+}
+
+// NextBit returns the first index in [i, n) whose bit in mask is set (bit true) or clear (bit false),
+// or n when there is none. A nil mask is all set, as a validity mask with every row valid.
+func NextBit(mask []uint64, i, n int, bit bool) int {
+	if i >= n {
+		return n
 	}
-	return l.GetRow(first), true
+	if len(mask) == 0 {
+		if bit {
+			return i
+		}
+		return n
+	}
+	var flip uint64
+	if !bit {
+		flip = ^uint64(0)
+	}
+	for k := i >> 6; k < len(mask) && k<<6 < n; k++ {
+		w := mask[k] ^ flip
+		if k == i>>6 {
+			w &= ^uint64(0) << (i & 63)
+		}
+		if w != 0 {
+			return min(k<<6+bits.TrailingZeros64(w), n)
+		}
+	}
+	return n
 }
 
 func (ch *UDFDataChunk) Uint16(colIdx int) ([]uint16, error) {
